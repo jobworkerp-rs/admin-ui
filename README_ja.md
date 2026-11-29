@@ -45,8 +45,8 @@
 
 ### 前提条件
 
-- Node.js (v18以上)
-- pnpm (v9以上)
+- Node.js (v22.13以上)
+- pnpm (`package.json` の `packageManager` で指定したバージョン。`corepack enable` で自動的に選ばれます)
 - gRPC-Web プロキシが有効な JobWorkerp バックエンドの実行インスタンス (Envoy または内部プロキシ)。
 
 ### インストール

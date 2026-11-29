@@ -45,8 +45,8 @@ This dashboard allows administrators effectively manage background job processin
 
 ### Prerequisites
 
-- Node.js (v18+)
-- pnpm (v9+)
+- Node.js (v22.13+)
+- pnpm (the version in `packageManager` of `package.json`; `corepack enable` selects it)
 - A running instance of JobWorkerp backend with gRPC-Web proxy enabled (Envoy or internal proxy).
 
 ### Installation
