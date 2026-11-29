@@ -9,17 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useWorkerInstanceOverview } from '@/hooks/use-worker-instances';
+import { formatTimestamp } from '@/lib/format';
+import { HostDetailSheet, HostSummary } from './host-view';
 
 const PAGE_SIZE = 20;
 const ALL_CHANNELS = '__all_worker_instance_channels__';
 const DEFAULT_CHANNEL = '__default_worker_instance_channel__';
-
-function formatTimestamp(value: string | undefined): string {
-  if (!value) return '-';
-  const timestamp = Number(value);
-  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return '-';
-  return new Date(timestamp).toLocaleString();
-}
 
 function formatChannels(channels: { name: string; concurrency: number }[]): string {
   if (channels.length === 0) return '-';
@@ -33,13 +28,33 @@ export default function WorkerInstanceList() {
   const [includeInactive, setIncludeInactive] = useState(false);
   const [channel, setChannel] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(0);
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | undefined>(undefined);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const overview = useWorkerInstanceOverview({ includeInactive, channel });
 
   const instances = useMemo(
     () => overview.data?.instances.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) ?? [],
     [overview.data?.instances, page],
   );
+  // Look the selection up in the latest data so a refresh also updates the open sheet.
+  const selectedInstance = useMemo(
+    () => selectedInstanceId === undefined
+      ? undefined
+      : overview.data?.instances.find((instance) => instance.id?.value === selectedInstanceId),
+    [overview.data?.instances, selectedInstanceId],
+  );
+  const canShowSheet = !overview.isError && selectedInstance?.data?.hostInfo !== undefined;
+  // Close for good once the instance cannot be shown (it left the list or loading failed),
+  // so that the sheet does not reopen by itself when the instance comes back.
+  if (sheetOpen && !canShowSheet) {
+    setSheetOpen(false);
+  }
   const hasNextPage = (overview.data?.instances.length ?? 0) > (page + 1) * PAGE_SIZE;
+
+  const showDetails = (instanceId: string | undefined) => {
+    setSelectedInstanceId(instanceId);
+    setSheetOpen(true);
+  };
 
   const handleChannelChange = (value: string) => {
     setChannel(value === ALL_CHANNELS ? undefined : value === DEFAULT_CHANNEL ? '' : value);
@@ -163,6 +178,9 @@ export default function WorkerInstanceList() {
                     <div className="font-mono break-all">{instance.id?.value ?? '-'}</div>
                     <div className="mt-1 break-words">{instanceData?.hostname ?? '-'}</div>
                     <div className="break-all text-muted-foreground">{instanceData?.ipAddress ?? '-'}</div>
+                    <div className="mt-2 border-t pt-2">
+                      <HostSummary instance={instance} onShowDetails={() => showDetails(instance.id?.value)} />
+                    </div>
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     <div className="flex flex-col items-start gap-2">
@@ -186,6 +204,7 @@ export default function WorkerInstanceList() {
         <Button variant="outline" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0}>{t('worker_instances.previous')}</Button>
         <Button variant="outline" onClick={() => setPage((current) => current + 1)} disabled={!hasNextPage}>{t('worker_instances.next')}</Button>
       </div>
+      <HostDetailSheet instance={selectedInstance} open={sheetOpen} onOpenChange={setSheetOpen} />
       {overview.isFetching && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Activity className="h-4 w-4 animate-pulse" />{t('worker_instances.reconnecting')}</div>}
     </div>
   );

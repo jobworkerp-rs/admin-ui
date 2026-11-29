@@ -16,4 +16,4 @@ protoc \
   --ts_proto_opt=outputJsonMethods=false \
   --ts_proto_opt=useExactTypes=false \
   --proto_path=../proto/protobuf \
-  $(find ../proto/protobuf -name "*.proto")
+  $(find ../proto/protobuf -name "*.proto" -not -path "*/jobworkerp_outbound/*")

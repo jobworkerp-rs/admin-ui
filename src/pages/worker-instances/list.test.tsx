@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClientError, Status } from 'nice-grpc-web';
 import WorkerInstanceList from './list';
 import { workerInstanceClient } from '@/lib/client';
+import { hostInstance } from './test-fixtures';
 
 vi.mock('@/lib/client', () => ({
   workerInstanceClient: {
@@ -38,10 +39,28 @@ const inactiveInstance = {
   },
 };
 
+function mockOverview(instances: unknown[]) {
+  vi.mocked(workerInstanceClient.count).mockResolvedValue({ total: String(instances.length), active: String(instances.length) });
+  vi.mocked(workerInstanceClient.findChannelList).mockResolvedValue({ channels: [] });
+  vi.mocked(workerInstanceClient.findList).mockImplementation(
+    () => stream(instances) as ReturnType<typeof workerInstanceClient.findList>,
+  );
+}
+
 async function* stream<T>(items: T[]) {
   for (const item of items) {
     yield item;
   }
+}
+
+async function openHostDetails() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for gpu-host' }));
+  return within(await screen.findByRole('dialog'));
+}
+
+function clickRefresh() {
+  // The open sheet hides the page from the accessibility tree; a background refetch does the same in practice.
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh', hidden: true }));
 }
 
 function renderPage() {
@@ -102,6 +121,95 @@ describe('WorkerInstanceList', () => {
     expect(screen.getByText('Inactive')).toBeInTheDocument();
     expect(screen.getByText('Not participating')).toBeInTheDocument();
     expect(screen.getAllByText('-').length).toBeGreaterThan(0);
+  });
+
+  it('summarizes the host of each instance in the list', async () => {
+    mockOverview([hostInstance(), activeInstance]);
+
+    renderPage();
+
+    const row = within((await screen.findByText('gpu-host')).closest('tr')!);
+    expect(row.getByText('Ubuntu 24.04 · x86_64')).toBeInTheDocument();
+    expect(row.getByText('8 cores · 16.0 GiB')).toBeInTheDocument();
+    expect(row.getByText('Mem 75% · Load 2.00 (25%) · Jobs 3')).toBeInTheDocument();
+    expect(row.getByRole('button', { name: 'Details for gpu-host' })).toHaveTextContent('Details');
+
+    const legacyRow = within(screen.getByText('active-host').closest('tr')!);
+    expect(legacyRow.getByText('Host info not reported')).toBeInTheDocument();
+    expect(legacyRow.queryByRole('button', { name: /Details/ })).not.toBeInTheDocument();
+  });
+
+  it('opens the host details of the chosen instance in a sheet', async () => {
+    mockOverview([hostInstance()]);
+
+    renderPage();
+
+    const sheet = await openHostDetails();
+    expect(sheet.getByText('Host Details')).toBeInTheDocument();
+    expect(sheet.getByText('gpu-host (103)')).toBeInTheDocument();
+    expect(sheet.getByText('AMD Ryzen 9 7950X')).toBeInTheDocument();
+  });
+
+  it('refreshes the open sheet with the latest host status', async () => {
+    mockOverview([hostInstance()]);
+
+    renderPage();
+
+    expect((await openHostDetails()).getByText('2.00 (25%)')).toBeInTheDocument();
+
+    mockOverview([hostInstance({ status: { loadAverage1m: 4 } })]);
+    clickRefresh();
+
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('4.00 (50%)')).toBeInTheDocument());
+  });
+
+  it('closes the sheet and opens it again from the list', async () => {
+    mockOverview([hostInstance()]);
+
+    renderPage();
+
+    await openHostDetails();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect((await openHostDetails()).getByText('AMD Ryzen 9 7950X')).toBeInTheDocument();
+  });
+
+  it('closes the sheet when its instance leaves the list and keeps it closed when it comes back', async () => {
+    mockOverview([hostInstance()]);
+
+    renderPage();
+
+    await openHostDetails();
+
+    mockOverview([]);
+    clickRefresh();
+    await screen.findByText('No worker instances found.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    mockOverview([hostInstance()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('gpu-host');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the sheet closed after recovering from a load error', async () => {
+    mockOverview([hostInstance()]);
+
+    renderPage();
+
+    await openHostDetails();
+
+    vi.mocked(workerInstanceClient.count).mockRejectedValue(
+      new ClientError('/jobworkerp.service.WorkerInstanceService/Count', Status.INTERNAL, 'broken'),
+    );
+    clickRefresh();
+    await screen.findByText('Failed to load worker instances.');
+
+    mockOverview([hostInstance()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('gpu-host');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('shows a retry action after a non-retryable error', async () => {

@@ -10,6 +10,32 @@ import { BinaryReader, BinaryWriter } from "@bufbuild/protobuf/wire";
 export const protobufPackage = "jobworkerp.data";
 
 /**
+ * # Stream Error Code
+ * Classification of a failed job execution: a failure that terminated a result
+ * stream, or the cause of a failed non-streaming result (JobResultData.error).
+ */
+export enum StreamErrorCode {
+  /** STREAM_ERROR_CODE_UNSPECIFIED - Unknown or unclassified failure. Readers must still treat it as a failure. */
+  STREAM_ERROR_CODE_UNSPECIFIED = 0,
+  /**
+   * STREAM_ERROR_CODE_EXECUTION_FAILED - Runner execution failed (e.g. command spawn failure, non-zero exit treated as error,
+   * plugin failure, workflow execution error).
+   */
+  STREAM_ERROR_CODE_EXECUTION_FAILED = 1,
+  /** STREAM_ERROR_CODE_TIMEOUT - Execution exceeded a time limit (e.g. stream idle timeout). */
+  STREAM_ERROR_CODE_TIMEOUT = 2,
+  /** STREAM_ERROR_CODE_CANCELLED - Execution was cancelled by jobworkerp (job cancel request). */
+  STREAM_ERROR_CODE_CANCELLED = 3,
+  /** STREAM_ERROR_CODE_TRANSPORT_FAILED - Communication with a downstream service failed mid-request. */
+  STREAM_ERROR_CODE_TRANSPORT_FAILED = 4,
+  /** STREAM_ERROR_CODE_INVALID_ARGUMENT - Invalid input detected before or at the start of execution. */
+  STREAM_ERROR_CODE_INVALID_ARGUMENT = 5,
+  /** STREAM_ERROR_CODE_PROVIDER_STREAM_FAILED - An LLM provider stream was interrupted. */
+  STREAM_ERROR_CODE_PROVIDER_STREAM_FAILED = 6,
+  UNRECOGNIZED = -1,
+}
+
+/**
  * # Storage Type
  * Defines the storage backend type used for job queue and result storage
  */
@@ -328,6 +354,49 @@ export enum StreamingType {
 export interface Empty {
 }
 
+/**
+ * # Stream Error
+ * Classified failure of a job execution. Carried by a stream End (Trailer.error)
+ * and by a failed non-streaming result (JobResultData.error).
+ */
+export interface StreamError {
+  code: StreamErrorCode;
+  /** Human-readable diagnostic. At most 4096 UTF-8 bytes. */
+  message: string;
+  /**
+   * Component that detected the failure: the runner name (e.g. "COMMAND", a plugin name)
+   * or "WORKER" for failures detected outside a runner. Never empty, at most 256 UTF-8 bytes.
+   */
+  origin: string;
+  /**
+   * Structured error reported by the failed component, when it has one (e.g. the
+   * workflow error of a faulted WORKFLOW job). Readers that do not understand it
+   * can rely on `code` alone.
+   */
+  problem: ProblemDetails | undefined;
+}
+
+/**
+ * # Problem Details
+ * Error object in the RFC 9457 (Problem Details) shape used by Open Workflow errors.
+ */
+export interface ProblemDetails {
+  /** URI reference identifying the error type. */
+  type: string;
+  /** Status code that best describes the error. 0 when the producer gave none. */
+  status: number;
+  /** Short, human-readable summary of the error type. */
+  title?:
+    | string
+    | undefined;
+  /** Human-readable explanation of this occurrence. At most 4096 UTF-8 bytes. */
+  detail?:
+    | string
+    | undefined;
+  /** Reference to the component that raised the error (e.g. a workflow task position). */
+  instance?: string | undefined;
+}
+
 /** # Trailer */
 export interface Trailer {
   /**
@@ -335,6 +404,12 @@ export interface Trailer {
    * Additional metadata information
    */
   metadata: { [key: string]: string };
+  /**
+   * # Error
+   * Set when the stream terminated with a failure. An End whose Trailer has no error
+   * means the execution completed successfully.
+   */
+  error: StreamError | undefined;
 }
 
 export interface Trailer_MetadataEntry {
@@ -450,8 +525,186 @@ export const Empty: MessageFns<Empty> = {
   },
 };
 
+function createBaseStreamError(): StreamError {
+  return { code: 0, message: "", origin: "", problem: undefined };
+}
+
+export const StreamError: MessageFns<StreamError> = {
+  encode(message: StreamError, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.code !== 0) {
+      writer.uint32(8).int32(message.code);
+    }
+    if (message.message !== "") {
+      writer.uint32(18).string(message.message);
+    }
+    if (message.origin !== "") {
+      writer.uint32(26).string(message.origin);
+    }
+    if (message.problem !== undefined) {
+      ProblemDetails.encode(message.problem, writer.uint32(34).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StreamError {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStreamError();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 8) {
+            break;
+          }
+
+          message.code = reader.int32() as any;
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.message = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.origin = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.problem = ProblemDetails.decode(reader, reader.uint32());
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  create(base?: DeepPartial<StreamError>): StreamError {
+    return StreamError.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<StreamError>): StreamError {
+    const message = createBaseStreamError();
+    message.code = object.code ?? 0;
+    message.message = object.message ?? "";
+    message.origin = object.origin ?? "";
+    message.problem = (object.problem !== undefined && object.problem !== null)
+      ? ProblemDetails.fromPartial(object.problem)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseProblemDetails(): ProblemDetails {
+  return { type: "", status: 0, title: undefined, detail: undefined, instance: undefined };
+}
+
+export const ProblemDetails: MessageFns<ProblemDetails> = {
+  encode(message: ProblemDetails, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.type !== "") {
+      writer.uint32(10).string(message.type);
+    }
+    if (message.status !== 0) {
+      writer.uint32(16).int32(message.status);
+    }
+    if (message.title !== undefined) {
+      writer.uint32(26).string(message.title);
+    }
+    if (message.detail !== undefined) {
+      writer.uint32(34).string(message.detail);
+    }
+    if (message.instance !== undefined) {
+      writer.uint32(42).string(message.instance);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ProblemDetails {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseProblemDetails();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.type = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 16) {
+            break;
+          }
+
+          message.status = reader.int32();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.title = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.detail = reader.string();
+          continue;
+        }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.instance = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  create(base?: DeepPartial<ProblemDetails>): ProblemDetails {
+    return ProblemDetails.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<ProblemDetails>): ProblemDetails {
+    const message = createBaseProblemDetails();
+    message.type = object.type ?? "";
+    message.status = object.status ?? 0;
+    message.title = object.title ?? undefined;
+    message.detail = object.detail ?? undefined;
+    message.instance = object.instance ?? undefined;
+    return message;
+  },
+};
+
 function createBaseTrailer(): Trailer {
-  return { metadata: {} };
+  return { metadata: {}, error: undefined };
 }
 
 export const Trailer: MessageFns<Trailer> = {
@@ -459,6 +712,9 @@ export const Trailer: MessageFns<Trailer> = {
     globalThis.Object.entries(message.metadata).forEach(([key, value]: [string, string]) => {
       Trailer_MetadataEntry.encode({ key: key as any, value }, writer.uint32(10).fork()).join();
     });
+    if (message.error !== undefined) {
+      StreamError.encode(message.error, writer.uint32(18).fork()).join();
+    }
     return writer;
   },
 
@@ -478,6 +734,14 @@ export const Trailer: MessageFns<Trailer> = {
           if (entry1.value !== undefined) {
             message.metadata[entry1.key] = entry1.value;
           }
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.error = StreamError.decode(reader, reader.uint32());
           continue;
         }
       }
@@ -503,6 +767,9 @@ export const Trailer: MessageFns<Trailer> = {
       },
       {},
     );
+    message.error = (object.error !== undefined && object.error !== null)
+      ? StreamError.fromPartial(object.error)
+      : undefined;
     return message;
   },
 };
