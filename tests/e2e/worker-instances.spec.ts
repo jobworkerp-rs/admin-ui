@@ -8,6 +8,8 @@ import {
 
 test.use({ viewport: { width: 768, height: 720 } });
 
+const GIB = 1024 ** 3;
+
 test('shows worker instances from WorkerInstanceService', async ({ page }) => {
   await routeGrpc(
     page,
@@ -41,6 +43,27 @@ test('shows worker instances from WorkerInstanceService', async ({ page }) => {
           { name: '', concurrency: 4 },
           { name: 'very-long-channel-name-that-must-wrap-within-the-available-width', concurrency: 2 },
         ],
+        hostInfo: {
+          osName: 'Ubuntu',
+          osVersion: '24.04',
+          kernelVersion: '6.8.0-31-generic',
+          arch: 'x86_64',
+          cpuModel: 'AMD Ryzen 9 7950X',
+          cpuCores: 8,
+          memoryTotalBytes: String(16 * GIB),
+          gpus: [{ name: 'NVIDIA GeForce RTX 4090', memoryTotalBytes: String(24 * GIB) }],
+          disks: [{ mountPoint: '/data', fileSystem: 'btrfs', kind: 'hdd', totalBytes: String(400 * GIB) }],
+          runUser: 'worker',
+          runAsRoot: false,
+          labels: { 'very-long-label-key-that-must-wrap': 'very-long-label-value-that-must-wrap-within-the-cell' },
+        },
+        hostStatus: {
+          memoryAvailableBytes: String(4 * GIB),
+          loadAverage1m: 2,
+          disks: [{ mountPoint: '/data', availableBytes: String(100 * GIB) }],
+          runningJobs: 3,
+          updatedAt: '1700000004800',
+        },
       },
     }],
     WorkerInstance,
@@ -62,4 +85,16 @@ test('shows worker instances from WorkerInstanceService', async ({ page }) => {
     .locator('[data-slot="table-container"]')
     .evaluate((element) => element.scrollWidth <= element.clientWidth);
   expect(hasNoHorizontalOverflow).toBe(true);
+  await expect(page.getByText('Mem 75% · Load 2.00 (25%) · Jobs 3')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Details' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Host Details')).toBeVisible();
+  await expect(sheet.getByText('NVIDIA GeForce RTX 4090')).toBeVisible();
+  const dataDisk = sheet.getByRole('row').filter({ hasText: '/data' });
+  await expect(dataDisk).toContainText('400.0 GiB');
+  await expect(dataDisk).toContainText('75%');
+
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
 });

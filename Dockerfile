@@ -1,10 +1,10 @@
 # Build Stage
-FROM node:20-slim AS builder
+FROM node:24-slim AS builder
 
 WORKDIR /app
 
-# Install pnpm
-RUN npm install -g pnpm
+# Use the pnpm version pinned in packageManager (package.json)
+RUN corepack enable
 
 # Copy package files
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
