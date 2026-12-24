@@ -26,7 +26,20 @@ export interface ListenRequest {
     | string
     | undefined;
   /** method name for multi-method runners (default: "run") */
-  using?: string | undefined;
+  using?:
+    | string
+    | undefined;
+  /**
+   * Only for ListenStream of a job that keeps its output, i.e. whose
+   * ResultOutputItem has `seq`: sends the output after this number, then the
+   * rest as it arrives. 0 starts at the oldest output kept. The worker is not
+   * needed then, and `timeout` cannot be combined with it.
+   * The End is always sent, whatever the number. NOT_FOUND means that the job
+   * ended and its output is no longer kept, or that it never kept any.
+   * UNAVAILABLE means that the server is stopping or that the worker does not
+   * respond: reconnect with the last `seq` received.
+   */
+  afterSeq?: string | undefined;
 }
 
 export interface ListenByWorkerRequest {
@@ -166,7 +179,14 @@ export const OptionalJobResultResponse: MessageFns<OptionalJobResultResponse> = 
 };
 
 function createBaseListenRequest(): ListenRequest {
-  return { jobId: undefined, workerId: undefined, workerName: undefined, timeout: undefined, using: undefined };
+  return {
+    jobId: undefined,
+    workerId: undefined,
+    workerName: undefined,
+    timeout: undefined,
+    using: undefined,
+    afterSeq: undefined,
+  };
 }
 
 export const ListenRequest: MessageFns<ListenRequest> = {
@@ -185,6 +205,9 @@ export const ListenRequest: MessageFns<ListenRequest> = {
     }
     if (message.using !== undefined) {
       writer.uint32(42).string(message.using);
+    }
+    if (message.afterSeq !== undefined) {
+      writer.uint32(48).uint64(message.afterSeq);
     }
     return writer;
   },
@@ -236,6 +259,14 @@ export const ListenRequest: MessageFns<ListenRequest> = {
           message.using = reader.string();
           continue;
         }
+        case 6: {
+          if (tag !== 48) {
+            break;
+          }
+
+          message.afterSeq = reader.uint64().toString();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -257,6 +288,7 @@ export const ListenRequest: MessageFns<ListenRequest> = {
     message.workerName = object.workerName ?? undefined;
     message.timeout = object.timeout ?? undefined;
     message.using = object.using ?? undefined;
+    message.afterSeq = object.afterSeq ?? undefined;
     return message;
   },
 };

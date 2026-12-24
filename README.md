@@ -33,6 +33,10 @@ This dashboard allows administrators effectively manage background job processin
     - View job history and details.
     - Cancel running or pending jobs.
     - Status consistency checks (find stuck jobs).
+- **Console**: Use a command of a COMMAND, DOCKER or SANDBOX worker on a terminal in the browser.
+    - The job goes on when the connection is lost or the page is reloaded, and the console continues where it was.
+    - A job without a connection is cancelled after 5 minutes, unless "Keep running while disconnected" is selected. "Disconnect" leaves the job running; "Terminate" stops it.
+    - An open console uses one connection to the server. Over HTTP/1.1, browsers allow only 6 to one server, so put a TLS proxy with HTTP/2 in front to open many consoles.
 - **Results**:
     - Inspect detailed job execution outputs (decoded from Protobuf).
     - Bulk deletion and retry capabilities.
@@ -96,6 +100,10 @@ Environment variables can be set in `.env` files (e.g., `.env.local`).
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `VITE_GRPC_ENDPOINT` | Base URL for the gRPC-Web API | `http://localhost:9000` |
+
+### Authentication
+
+When `AUTH_TOKEN` is set on the server, enter the token with the key button in the header. It is kept until the browser tab is closed.
 
 ### CORS
 

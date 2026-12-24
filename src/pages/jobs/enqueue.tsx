@@ -24,7 +24,7 @@ import * as protobuf from "protobufjs";
 import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { formatProtoBytes } from "@/lib/format-value";
-import { findFirstType } from "@/lib/proto-utils";
+import { encodeObjectToProto, findFirstType } from "@/lib/proto-utils";
 
 import { Badge } from "@/components/ui/badge";
 
@@ -110,18 +110,9 @@ export default function JobEnqueue() {
   const enqueueMutation = useMutation({
     mutationFn: async () => {
       // Encode args
-      let encodedArgs = new Uint8Array(0);
-      if (methodSchema?.argsProto) {
-        const root = protobuf.parse(methodSchema.argsProto).root;
-        const type = findFirstType(root);
-        if (type) {
-            const errMsg = type.verify(jobArgs);
-            if (errMsg) throw new Error(`Invalid arguments: ${errMsg}`);
-            const message = type.create(jobArgs);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            encodedArgs = type.encode(message).finish() as any;
-        }
-      }
+      const encodedArgs = methodSchema?.argsProto
+        ? encodeObjectToProto(jobArgs, methodSchema.argsProto)
+        : new Uint8Array(0);
 
       let runAfterMs = "0";
       if (runAfterTime) {
@@ -133,8 +124,7 @@ export default function JobEnqueue() {
 
       const req = JobRequest.create({
         workerId: { value: workerId },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        args: encodedArgs as any,
+        args: encodedArgs,
         uniqKey: uniqKey || undefined,
         priority: Number(priority),
         timeout: timeout ? String(Number(timeout)) : undefined,

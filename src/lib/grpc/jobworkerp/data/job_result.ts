@@ -171,10 +171,10 @@ export interface JobResultData {
   /**
    * # Error
    * Classification of the failure, using the same contract as a stream End's
-   * `Trailer.error`. Unset on success. Set by the worker that executed the job and
-   * delivered with the result. The RDB has no column for it, so results read back
-   * from the RDB never carry it. A failed result without it is a failure of
-   * unknown cause.
+   * `Trailer.error`. Unset on success. Set by the worker that executed the job,
+   * or by the recovery when that worker was lost, and delivered with the result.
+   * The RDB has no column for it, so results read back from the RDB never carry
+   * it. A failed result without it is a failure of unknown cause.
    */
   error: StreamError | undefined;
 }

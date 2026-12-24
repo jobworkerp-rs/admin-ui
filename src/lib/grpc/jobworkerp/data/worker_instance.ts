@@ -102,7 +102,24 @@ export interface GpuInfo {
    * # Memory Total Bytes
    * Video memory, if the driver reports it
    */
-  memoryTotalBytes?: string | undefined;
+  memoryTotalBytes?:
+    | string
+    | undefined;
+  /**
+   * # Compute Capability
+   * CUDA compute capability (e.g., "8.9"), if the driver reports it;
+   * unset with drivers too old to know the field
+   */
+  computeCapability?:
+    | string
+    | undefined;
+  /**
+   * # Driver Version
+   * NVIDIA driver version (e.g., "570.86.15"), if the driver reports it;
+   * unset with drivers too old to know the field. The same on every GPU of
+   * a host, kept per GPU as nvidia-smi reports it
+   */
+  driverVersion?: string | undefined;
 }
 
 /** # Disk Info */
@@ -471,7 +488,7 @@ export const WorkerInstanceData: MessageFns<WorkerInstanceData> = {
 };
 
 function createBaseGpuInfo(): GpuInfo {
-  return { name: "", memoryTotalBytes: undefined };
+  return { name: "", memoryTotalBytes: undefined, computeCapability: undefined, driverVersion: undefined };
 }
 
 export const GpuInfo: MessageFns<GpuInfo> = {
@@ -481,6 +498,12 @@ export const GpuInfo: MessageFns<GpuInfo> = {
     }
     if (message.memoryTotalBytes !== undefined) {
       writer.uint32(16).uint64(message.memoryTotalBytes);
+    }
+    if (message.computeCapability !== undefined) {
+      writer.uint32(26).string(message.computeCapability);
+    }
+    if (message.driverVersion !== undefined) {
+      writer.uint32(34).string(message.driverVersion);
     }
     return writer;
   },
@@ -508,6 +531,22 @@ export const GpuInfo: MessageFns<GpuInfo> = {
           message.memoryTotalBytes = reader.uint64().toString();
           continue;
         }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.computeCapability = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 34) {
+            break;
+          }
+
+          message.driverVersion = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -524,6 +563,8 @@ export const GpuInfo: MessageFns<GpuInfo> = {
     const message = createBaseGpuInfo();
     message.name = object.name ?? "";
     message.memoryTotalBytes = object.memoryTotalBytes ?? undefined;
+    message.computeCapability = object.computeCapability ?? undefined;
+    message.driverVersion = object.driverVersion ?? undefined;
     return message;
   },
 };

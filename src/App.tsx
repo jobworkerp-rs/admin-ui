@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react"
 import { BrowserRouter, Routes, Route } from "react-router"
 import { AppLayout } from "@/components/app-layout"
 import Dashboard from "@/pages/dashboard"
@@ -15,6 +16,10 @@ import JobList from "@/pages/jobs/list"
 import JobResultList from "@/pages/results/list"
 import SystemAdmin from "@/pages/system"
 import WorkerInstanceList from "@/pages/worker-instances/list"
+
+// Alone needs the terminal emulator, which other pages should not load.
+const Console = lazy(() => import("@/pages/console"))
+
 function App() {
   return (
     <BrowserRouter>
@@ -31,6 +36,7 @@ function App() {
           <Route path="jobs" element={<JobList />} />
           <Route path="jobs/new" element={<JobEnqueue />} />
           <Route path="jobs/:id" element={<JobDetail />} />
+          <Route path="console" element={<Suspense><Console /></Suspense>} />
           <Route path="results" element={<JobResultList />} />
           <Route path="results/:id" element={<JobResultDetail />} />
           <Route path="function-sets" element={<FunctionSetList />} />

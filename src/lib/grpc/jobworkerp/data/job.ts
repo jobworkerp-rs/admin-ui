@@ -123,7 +123,37 @@ export interface JobData {
    * Per-job overrides for worker-level execution settings.
    * When present, these settings override the worker's defaults.
    */
-  overrides?: JobExecutionOverrides | undefined;
+  overrides?:
+    | JobExecutionOverrides
+    | undefined;
+  /**
+   * # Feed Options
+   * Set by the server on jobs that accept input through JobFeedService while
+   * they run and keep their output for clients that reconnect. Not settable
+   * by clients: no enqueue request carries it.
+   */
+  feedOptions?: FeedJobOptions | undefined;
+}
+
+/**
+ * # Feed Job Options
+ * Settings of a job that keeps running while no client is connected
+ */
+export interface FeedJobOptions {
+  /**
+   * # Disconnect Timeout
+   * Milliseconds without a client receiving the output until the job is
+   * cancelled. When omitted, a disconnection never cancels the job.
+   */
+  disconnectTimeoutMs?:
+    | string
+    | undefined;
+  /**
+   * # Output Retention
+   * Milliseconds to keep the output after the job ended. When omitted, the
+   * server default applies.
+   */
+  outputRetentionMs?: string | undefined;
 }
 
 /**
@@ -170,12 +200,25 @@ export interface JobInternal {
 }
 
 /**
- * Internal transport message for feed data over Redis Pub/Sub.
- * Not part of the public gRPC API.
+ * Input for a running job. When fields are combined, `resize` is applied first,
+ * then `data`, then `is_final`.
  */
 export interface FeedDataTransport {
   data: Uint8Array;
+  /** The end of the input. */
   isFinal: boolean;
+  /**
+   * New size of the terminal, for the `run_with_client` method of the COMMAND,
+   * DOCKER and SANDBOX runners. Plugins do not receive it. A size out of range
+   * is ignored, but not the other fields.
+   */
+  resize?: TerminalResize | undefined;
+}
+
+/** Size of a terminal in characters. Each is 1 to 65,535. */
+export interface TerminalResize {
+  rows: number;
+  cols: number;
 }
 
 function createBaseJobExecutionOverrides(): JobExecutionOverrides {
@@ -294,6 +337,7 @@ function createBaseJobData(): JobData {
     streamingType: 0,
     using: undefined,
     overrides: undefined,
+    feedOptions: undefined,
   };
 }
 
@@ -334,6 +378,9 @@ export const JobData: MessageFns<JobData> = {
     }
     if (message.overrides !== undefined) {
       JobExecutionOverrides.encode(message.overrides, writer.uint32(106).fork()).join();
+    }
+    if (message.feedOptions !== undefined) {
+      FeedJobOptions.encode(message.feedOptions, writer.uint32(114).fork()).join();
     }
     return writer;
   },
@@ -441,6 +488,14 @@ export const JobData: MessageFns<JobData> = {
           message.overrides = JobExecutionOverrides.decode(reader, reader.uint32());
           continue;
         }
+        case 14: {
+          if (tag !== 114) {
+            break;
+          }
+
+          message.feedOptions = FeedJobOptions.decode(reader, reader.uint32());
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -471,6 +526,67 @@ export const JobData: MessageFns<JobData> = {
     message.overrides = (object.overrides !== undefined && object.overrides !== null)
       ? JobExecutionOverrides.fromPartial(object.overrides)
       : undefined;
+    message.feedOptions = (object.feedOptions !== undefined && object.feedOptions !== null)
+      ? FeedJobOptions.fromPartial(object.feedOptions)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseFeedJobOptions(): FeedJobOptions {
+  return { disconnectTimeoutMs: undefined, outputRetentionMs: undefined };
+}
+
+export const FeedJobOptions: MessageFns<FeedJobOptions> = {
+  encode(message: FeedJobOptions, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.disconnectTimeoutMs !== undefined) {
+      writer.uint32(8).uint64(message.disconnectTimeoutMs);
+    }
+    if (message.outputRetentionMs !== undefined) {
+      writer.uint32(16).uint64(message.outputRetentionMs);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): FeedJobOptions {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseFeedJobOptions();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 8) {
+            break;
+          }
+
+          message.disconnectTimeoutMs = reader.uint64().toString();
+          continue;
+        }
+        case 2: {
+          if (tag !== 16) {
+            break;
+          }
+
+          message.outputRetentionMs = reader.uint64().toString();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  create(base?: DeepPartial<FeedJobOptions>): FeedJobOptions {
+    return FeedJobOptions.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<FeedJobOptions>): FeedJobOptions {
+    const message = createBaseFeedJobOptions();
+    message.disconnectTimeoutMs = object.disconnectTimeoutMs ?? undefined;
+    message.outputRetentionMs = object.outputRetentionMs ?? undefined;
     return message;
   },
 };
@@ -719,7 +835,7 @@ export const JobInternal: MessageFns<JobInternal> = {
 };
 
 function createBaseFeedDataTransport(): FeedDataTransport {
-  return { data: new Uint8Array(0), isFinal: false };
+  return { data: new Uint8Array(0), isFinal: false, resize: undefined };
 }
 
 export const FeedDataTransport: MessageFns<FeedDataTransport> = {
@@ -729,6 +845,9 @@ export const FeedDataTransport: MessageFns<FeedDataTransport> = {
     }
     if (message.isFinal !== false) {
       writer.uint32(16).bool(message.isFinal);
+    }
+    if (message.resize !== undefined) {
+      TerminalResize.encode(message.resize, writer.uint32(26).fork()).join();
     }
     return writer;
   },
@@ -756,6 +875,14 @@ export const FeedDataTransport: MessageFns<FeedDataTransport> = {
           message.isFinal = reader.bool();
           continue;
         }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.resize = TerminalResize.decode(reader, reader.uint32());
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -772,6 +899,67 @@ export const FeedDataTransport: MessageFns<FeedDataTransport> = {
     const message = createBaseFeedDataTransport();
     message.data = object.data ?? new Uint8Array(0);
     message.isFinal = object.isFinal ?? false;
+    message.resize = (object.resize !== undefined && object.resize !== null)
+      ? TerminalResize.fromPartial(object.resize)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseTerminalResize(): TerminalResize {
+  return { rows: 0, cols: 0 };
+}
+
+export const TerminalResize: MessageFns<TerminalResize> = {
+  encode(message: TerminalResize, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.rows !== 0) {
+      writer.uint32(8).uint32(message.rows);
+    }
+    if (message.cols !== 0) {
+      writer.uint32(16).uint32(message.cols);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): TerminalResize {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseTerminalResize();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 8) {
+            break;
+          }
+
+          message.rows = reader.uint32();
+          continue;
+        }
+        case 2: {
+          if (tag !== 16) {
+            break;
+          }
+
+          message.cols = reader.uint32();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  create(base?: DeepPartial<TerminalResize>): TerminalResize {
+    return TerminalResize.fromPartial(base ?? {});
+  },
+  fromPartial(object: DeepPartial<TerminalResize>): TerminalResize {
+    const message = createBaseTerminalResize();
+    message.rows = object.rows ?? 0;
+    message.cols = object.cols ?? 0;
     return message;
   },
 };

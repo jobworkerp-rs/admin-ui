@@ -14,6 +14,18 @@ export function findFirstType(
   return null;
 }
 
+/** Encode a plain object using the schema's first message type. */
+export function encodeObjectToProto(
+  value: Record<string, unknown>,
+  protoSchema: string,
+): Uint8Array {
+  const type = findFirstType(protobuf.parse(protoSchema).root);
+  if (!type) return new Uint8Array(0);
+  const errorMessage = type.verify(value);
+  if (errorMessage) throw new Error(`Invalid arguments: ${errorMessage}`);
+  return type.encode(type.create(value)).finish();
+}
+
 /**
  * Decode a protobuf-encoded payload into a plain object using the schema's
  * first message type. Returns null when the schema has no message type. Enums

@@ -1,7 +1,9 @@
 import { createChannel, createClientFactory } from 'nice-grpc-web';
+import { authMiddleware } from './auth';
 import { WorkerServiceDefinition } from './grpc/jobworkerp/service/worker';
 import { RunnerServiceDefinition } from './grpc/jobworkerp/service/runner';
 import { JobServiceDefinition, JobProcessingStatusServiceDefinition, JobRestoreServiceDefinition } from './grpc/jobworkerp/service/job';
+import { JobFeedServiceDefinition } from './grpc/jobworkerp/service/job_feed';
 import { JobResultServiceDefinition } from './grpc/jobworkerp/service/job_result';
 import { FunctionSetServiceDefinition } from './grpc/jobworkerp/function/service/function_set';
 import { WorkerInstanceServiceDefinition } from './grpc/jobworkerp/service/worker_instance';
@@ -14,11 +16,12 @@ const GRPC_ENDPOINT = runtimeConfig?.VITE_GRPC_ENDPOINT || import.meta.env.VITE_
 console.log('gRPC Endpoint:', GRPC_ENDPOINT);
 
 const channel = createChannel(GRPC_ENDPOINT);
-const clientFactory = createClientFactory();
+const clientFactory = createClientFactory().use(authMiddleware);
 
 export const workerClient = clientFactory.create(WorkerServiceDefinition, channel);
 export const runnerClient = clientFactory.create(RunnerServiceDefinition, channel);
 export const jobClient = clientFactory.create(JobServiceDefinition, channel);
+export const jobFeedClient = clientFactory.create(JobFeedServiceDefinition, channel);
 export const jobStatusClient = clientFactory.create(JobProcessingStatusServiceDefinition, channel);
 export const jobRestoreClient = clientFactory.create(JobRestoreServiceDefinition, channel);
 export const jobResultClient = clientFactory.create(JobResultServiceDefinition, channel);

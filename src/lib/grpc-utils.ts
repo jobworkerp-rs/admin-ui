@@ -24,6 +24,18 @@ export function retryUnlessMissing(failureCount: number, error: unknown): boolea
     return failureCount < 3;
 }
 
+const PERMANENT_ERRORS: ReadonlySet<Status> = new Set([
+    Status.INVALID_ARGUMENT,
+    Status.UNAUTHENTICATED,
+    Status.PERMISSION_DENIED,
+    Status.UNIMPLEMENTED,
+]);
+
+// Whether another attempt gives the same answer.
+export function isPermanentError(error: unknown): boolean {
+    return error instanceof ClientError && PERMANENT_ERRORS.has(error.code);
+}
+
 export function isUnavailableError(error: unknown): boolean {
     return error instanceof ClientError && error.code === Status.UNAVAILABLE;
 }

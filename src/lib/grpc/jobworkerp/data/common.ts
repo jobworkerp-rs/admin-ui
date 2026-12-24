@@ -476,7 +476,17 @@ export interface ResultOutputItem {
    * containing the aggregated result from collect_stream().
    * Workflow consumers should use this as the task output.
    */
-  finalCollected?: Uint8Array | undefined;
+  finalCollected?:
+    | Uint8Array
+    | undefined;
+  /**
+   * # Sequence Number
+   * Position of the item in the output of a job that accepts input through
+   * JobFeedService while it runs, starting at 1. Unset for other jobs.
+   * Pass the last one received as ListenRequest.after_seq to resume the output.
+   * A gap means that the output in between was dropped.
+   */
+  seq?: string | undefined;
 }
 
 /**
@@ -927,7 +937,7 @@ export const RetryPolicy: MessageFns<RetryPolicy> = {
 };
 
 function createBaseResultOutputItem(): ResultOutputItem {
-  return { data: undefined, end: undefined, finalCollected: undefined };
+  return { data: undefined, end: undefined, finalCollected: undefined, seq: undefined };
 }
 
 export const ResultOutputItem: MessageFns<ResultOutputItem> = {
@@ -940,6 +950,9 @@ export const ResultOutputItem: MessageFns<ResultOutputItem> = {
     }
     if (message.finalCollected !== undefined) {
       writer.uint32(26).bytes(message.finalCollected);
+    }
+    if (message.seq !== undefined) {
+      writer.uint32(32).uint64(message.seq);
     }
     return writer;
   },
@@ -975,6 +988,14 @@ export const ResultOutputItem: MessageFns<ResultOutputItem> = {
           message.finalCollected = reader.bytes();
           continue;
         }
+        case 4: {
+          if (tag !== 32) {
+            break;
+          }
+
+          message.seq = reader.uint64().toString();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -992,6 +1013,7 @@ export const ResultOutputItem: MessageFns<ResultOutputItem> = {
     message.data = object.data ?? undefined;
     message.end = (object.end !== undefined && object.end !== null) ? Trailer.fromPartial(object.end) : undefined;
     message.finalCollected = object.finalCollected ?? undefined;
+    message.seq = object.seq ?? undefined;
     return message;
   },
 };

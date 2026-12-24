@@ -1,5 +1,6 @@
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
+import { AuthTokenButton } from "@/components/auth-token-button"
 import { ModeToggle } from "@/components/mode-toggle"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { Outlet } from "react-router"
@@ -17,6 +18,7 @@ export function AppLayout() {
             <Separator orientation="vertical" className="mr-2 h-4" />
           </div>
           <div className="flex items-center gap-2">
+            <AuthTokenButton />
             <LanguageSwitcher />
             <ModeToggle />
           </div>

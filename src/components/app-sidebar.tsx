@@ -8,7 +8,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { LayoutDashboard, Bot, Server, Boxes, ListTodo, ScrollText, Activity, MonitorCog } from "lucide-react"
+import { LayoutDashboard, Bot, Server, Boxes, ListTodo, ScrollText, Activity, MonitorCog, SquareTerminal } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Link, useLocation } from "react-router"
 
@@ -46,6 +46,11 @@ export function AppSidebar() {
       title: t('common.jobs'),
       url: "/jobs",
       icon: ListTodo,
+    },
+    {
+      title: t('common.console'),
+      url: "/console",
+      icon: SquareTerminal,
     },
     {
       title: t('common.results'),

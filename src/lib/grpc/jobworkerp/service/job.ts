@@ -1722,14 +1722,10 @@ export const JobServiceDefinition = {
       options: {},
     },
     /**
-     * Client streaming with server streaming response.
-     * Client sends initial job request followed by feed data chunks.
-     * streaming_type is fixed to Response (Internal is for internal workflow use only).
-     * Server response behavior depends on worker's response_type:
-     *   - Response + Direct: Returns streaming results (ResultOutputItem) as bidirectional stream
-     *   - Response + NoResult: Feed-only stream; results available via ListenStream
+     * Deprecated: Use JobFeedService.EnqueueWithClientStream instead, which has the
+     * same messages and behavior. This method will be removed in version 2.0.0
      *
-     * broadcast_results=true is required when response_type=NoResult.
+     * @deprecated
      */
     enqueueWithClientStream: {
       name: "EnqueueWithClientStream",
